@@ -13,6 +13,9 @@ document.addEventListener("DOMContentLoaded", () => {
       // Clear loading message
       activitiesList.innerHTML = "";
 
+      // Reset activity select (keep placeholder)
+      activitySelect.innerHTML = '<option value="">-- Select an activity --</option>';
+
       // Populate activities list
       Object.entries(activities).forEach(([name, details]) => {
         const activityCard = document.createElement("div");
@@ -20,12 +23,80 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const spotsLeft = details.max_participants - details.participants.length;
 
-        activityCard.innerHTML = `
-          <h4>${name}</h4>
-          <p>${details.description}</p>
-          <p><strong>Schedule:</strong> ${details.schedule}</p>
-          <p><strong>Availability:</strong> ${spotsLeft} spots left</p>
-        `;
+        const title = document.createElement('h4');
+        title.textContent = name;
+        const desc = document.createElement('p');
+        desc.textContent = details.description;
+        const scheduleP = document.createElement('p');
+        scheduleP.innerHTML = `<strong>Schedule:</strong> ${details.schedule}`;
+        const availP = document.createElement('p');
+        availP.innerHTML = `<strong>Availability:</strong> ${spotsLeft} spots left`;
+
+        // Participants block
+        const participantsDiv = document.createElement('div');
+        participantsDiv.className = 'participants';
+        const participantsTitle = document.createElement('strong');
+        participantsTitle.textContent = 'Participants:';
+        participantsDiv.appendChild(participantsTitle);
+
+        if (details.participants && details.participants.length) {
+          const ul = document.createElement('ul');
+          details.participants.forEach((email) => {
+            const li = document.createElement('li');
+            li.style.display = 'flex';
+            li.style.justifyContent = 'space-between';
+            li.style.alignItems = 'center';
+
+            const span = document.createElement('span');
+            span.className = 'participant-email';
+            span.textContent = email;
+
+            const btn = document.createElement('button');
+            btn.className = 'remove-participant';
+            btn.title = 'Unregister participant';
+            btn.textContent = '✕';
+            btn.addEventListener('click', async () => {
+              try {
+                const resp = await fetch(
+                  `/activities/${encodeURIComponent(name)}/signup?email=${encodeURIComponent(email)}`,
+                  { method: 'DELETE' }
+                );
+                const data = await resp.json();
+                if (resp.ok) {
+                  messageDiv.textContent = data.message;
+                  messageDiv.className = 'success';
+                  fetchActivities();
+                } else {
+                  messageDiv.textContent = data.detail || 'Erro ao remover participante';
+                  messageDiv.className = 'error';
+                }
+              } catch (err) {
+                console.error('Error removing participant:', err);
+                messageDiv.textContent = 'Falha na requisição';
+                messageDiv.className = 'error';
+              }
+              messageDiv.classList.remove('hidden');
+              setTimeout(() => messageDiv.classList.add('hidden'), 5000);
+            });
+
+            li.appendChild(span);
+            li.appendChild(btn);
+            ul.appendChild(li);
+          });
+          participantsDiv.appendChild(ul);
+        } else {
+          const noP = document.createElement('p');
+          noP.className = 'no-participants';
+          noP.textContent = 'No participants yet';
+          participantsDiv.appendChild(noP);
+        }
+
+        // Build card
+        activityCard.appendChild(title);
+        activityCard.appendChild(desc);
+        activityCard.appendChild(scheduleP);
+        activityCard.appendChild(availP);
+        activityCard.appendChild(participantsDiv);
 
         activitiesList.appendChild(activityCard);
 
@@ -62,6 +133,8 @@ document.addEventListener("DOMContentLoaded", () => {
         messageDiv.textContent = result.message;
         messageDiv.className = "success";
         signupForm.reset();
+        // Refresh activity list to show updated participants
+        fetchActivities();
       } else {
         messageDiv.textContent = result.detail || "An error occurred";
         messageDiv.className = "error";
